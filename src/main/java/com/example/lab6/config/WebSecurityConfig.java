@@ -4,6 +4,7 @@ import com.example.lab6.entity.Users;
 import com.example.lab6.repository.UsersRepository;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -20,6 +21,8 @@ import org.springframework.security.web.RedirectStrategy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.savedrequest.DefaultSavedRequest;
 
+import javax.sql.DataSource;
+
 @Configuration
 public class WebSecurityConfig {
 
@@ -27,6 +30,28 @@ public class WebSecurityConfig {
 
     public WebSecurityConfig(UsersRepository usersRepository) {
         this.usersRepository = usersRepository;
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public UserDetailsManager users(DataSource dataSource) {
+        JdbcUserDetailsManager users = new JdbcUserDetailsManager(dataSource);
+
+        // Query 1: Obtener usuario y contraseña
+        // Orden: username, password, enabled
+        String sql1 = "SELECT username, password, enabled FROM users WHERE username = ?";
+        users.setUsersByUsernameQuery(sql1);
+
+        // Query 2: Obtener el rol del usuario
+        // Orden: username, authority
+        String sql2 = "SELECT name FROM roles JOIN users on roles.id = users.role_idWHERE id = ?";
+        users.setAuthoritiesByUsernameQuery(sql2);
+
+        return users;
     }
 
     @Bean
@@ -52,14 +77,14 @@ public class WebSecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/login").permitAll()
-                        .anyRequest().authenticated()
 
 
-                        .requestMatchers("/mesas/nuevo", "/mesas/editar/**", "/mesas/borrar/**").hasAuthority("ROLE_ADMIN")
+
+                        .requestMatchers("/admin/dashboard", "/mesas/editar/**", "/mesas/borrar/**").hasAuthority("ROLE_ADMIN")
                         .requestMatchers("/mesas/guardar").hasAuthority("ADMIN")
 
 
-                        .requestMatchers("/reservas/lista").hasAnyAuthority( "ROLE_USER")
+                        .requestMatchers("/user/dashboard").hasAnyAuthority( "ROLE_USER")
                         .anyRequest().authenticated()
 
                 )
@@ -87,22 +112,27 @@ public class WebSecurityConfig {
                                         .orElse("");
 
                                 if ("ROL_ADMIN".equals(rol)) {
-                                    response.sendRedirect("/admin/canciones");
+                                    response.sendRedirect("/admin/dashboard");
                                 } else if ("ROL_USER".equals(rol)) {
-                                    response.sendRedirect("/user/playlist");
+                                    response.sendRedirect("/user/dashboard");
                                 }
 //                            }
                         })
+                                .loginPage("/login")
+                        .loginProcessingUrl("/processLogin")
+
                         .permitAll()
                 )
 
                 .logout(logout -> logout
-                        .logoutSuccessUrl("/login?logout")
+                        .logoutUrl("/logout")
                 );
 
         http.csrf(csrf -> csrf.disable());
 
         return http.build();
     }
+
+
 
 }
